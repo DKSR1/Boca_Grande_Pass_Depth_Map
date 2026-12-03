@@ -1,0 +1,10 @@
+# Data and outputs are rebuilt by the scripts
+*.tif
+*.tif.aux.xml
+*.gpkg
+*.vrt
+*.qgz
+*.png
+*.pdf
+build_log.txt
+__pycache__/
