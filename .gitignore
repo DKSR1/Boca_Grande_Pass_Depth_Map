@@ -8,3 +8,6 @@
 *.pdf
 build_log.txt
 __pycache__/
+# The tidal flow layers in flow/ are kept
+!flow/*.tif
+!flow/*.gpkg
