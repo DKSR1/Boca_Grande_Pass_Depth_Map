@@ -31,26 +31,29 @@ HTML = r"""<!DOCTYPE html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Boca Grande Pass: depth and tidal flow</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600&display=swap">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
 <style>
-  html, body { height: 100%; margin: 0; font-family: Georgia, 'Times New Roman', serif; background: #0b1a2a; }
+  html, body { height: 100%; margin: 0; font-family: 'Inter Tight', 'Helvetica Neue', Arial, sans-serif; letter-spacing: -0.01em; background: #0b1a2a; }
   #map { height: 100%; }
-  .panel { background: rgba(255,252,246,0.94); border: 1px solid #b9ad9a; border-radius: 10px; padding: 12px 14px;
-           box-shadow: 0 6px 20px rgba(0,0,0,0.25); color: #3a322a; }
+  .panel { background: rgba(247,247,247,0.96); border: 1px solid #d5d5d5; border-radius: 6px; padding: 12px 14px;
+           box-shadow: 0 6px 20px rgba(0,0,0,0.25); color: #2b2b2b; }
   #time { position: absolute; left: 12px; bottom: 28px; z-index: 1000; width: 330px; }
-  #time h3 { margin: 0 0 6px; font-size: 15px; letter-spacing: 0.04em; }
-  #clock { font-size: 20px; margin: 2px 0 8px; }
+  #time h3 { margin: 0 0 6px; font-size: 14px; font-weight: 500; }
+  #clock { font-size: 20px; font-weight: 400; margin: 2px 0 8px; }
   #readout { font-size: 14px; margin-bottom: 8px; }
   #phase { display: inline-block; padding: 2px 9px; border-radius: 999px; color: #fff; font-size: 13px; margin-left: 6px; }
   #slider { width: 100%; }
   .row { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
-  button { font: inherit; font-size: 13px; padding: 5px 10px; border: 1px solid #8a7e6c; background: #fff; border-radius: 999px; cursor: pointer; color: #3a322a; }
-  button:hover { background: #f1e9db; }
+  button { font: inherit; font-size: 13px; padding: 5px 14px; border: 1px solid #d5d5d5; background: #fff; border-radius: 999px; cursor: pointer; color: #2b2b2b; }
+  button:hover { border-color: #2b2b2b; }
   #legend { position: absolute; right: 12px; bottom: 28px; z-index: 1000; font-size: 13px; width: 230px; }
   #legend .bar { height: 12px; border-radius: 6px; margin: 6px 0 2px; background: linear-gradient(90deg,#9be7ff,#ffe66d,#ff9f43,#ff4d4d); }
-  #legend .ticks { display: flex; justify-content: space-between; font-size: 12px; color: #6a5f50; }
-  #note { font-size: 11.5px; color: #6a5f50; margin-top: 8px; line-height: 1.35; }
-  .leaflet-control-layers { font-family: Georgia, serif; }
+  #legend .ticks { display: flex; justify-content: space-between; font-size: 12px; color: #666; }
+  #note { font-size: 11.5px; color: #666; margin-top: 8px; line-height: 1.35; }
+  .leaflet-control-layers, .leaflet-container { font-family: 'Inter Tight', 'Helvetica Neue', Arial, sans-serif; }
+  @media (max-width: 700px) { #legend { display: none; } #time { width: calc(100% - 24px); box-sizing: border-box; } }
   #flow-canvas { position: absolute; left: 0; top: 0; z-index: 450; pointer-events: none; }
 </style>
 </head>
@@ -110,7 +113,8 @@ function stationV(t) {
 const REF = D.station.flood_kt_strong;
 let curT = Date.parse(D.now.replace(' ', 'T') + ':00Z');
 if (curT < t0 || curT > t1) curT = t0;
-let scale = 0;
+const FLOOR = 0.5;
+let scale = 0, dscale = 0;
 
 const $ = id => document.getElementById(id);
 function fmt(t) {
@@ -123,12 +127,15 @@ function fmt(t) {
 function updateClock() {
   const v = stationV(curT);
   scale = v / REF;
+  let sign = Math.abs(v) >= 0.02 ? Math.sign(v) : 0;
+  if (!sign) { sign = 1; for (const e of ev) if (e.t > curT && e.type !== 'slack') { sign = e.type === 'ebb' ? -1 : 1; break; } }
+  dscale = sign * Math.max(Math.abs(scale), FLOOR);
   $('clock').textContent = fmt(curT);
   const a = Math.abs(v);
   let phase = a < 0.15 ? 'Slack' : (v > 0 ? 'Flood' : 'Ebb');
   const col = phase === 'Flood' ? '#1f7a4d' : phase === 'Ebb' ? '#b5481f' : '#6b6b6b';
   const dir = v >= 0 ? D.station.flood_dir : D.station.ebb_dir;
-  $('readout').innerHTML = 'Pass current <b>' + a.toFixed(1) + ' kt</b>' + (a >= 0.15 ? ' toward ' + dir + '&deg;' : '') + '<span id="phase" style="background:' + col + '">' + phase + '</span>';
+  $('readout').innerHTML = 'Pass current <b>' + a.toFixed(1) + ' kt</b>' + (a >= 0.15 ? ' toward ' + dir + '&deg;' : '') + '<span id="phase" style="background:' + col + '">' + phase + '</span>' + (Math.abs(scale) < FLOOR ? '<br><small>Streaks run at a minimum speed so the pattern stays visible.</small>' : '');
   $('slider').value = Math.round((curT - t0) / (t1 - t0) * 1000);
   if (speedLayer._map) drawSpeed();
 }
@@ -218,7 +225,7 @@ function frame(ts) {
   const pxPerKt = 1.15;
   for (const p of parts) {
     const ok = sample(p.lon, p.lat, tmp);
-    const u = tmp[0] * scale, v = tmp[1] * scale, sp = Math.hypot(u, v);
+    const u = tmp[0] * dscale, v = tmp[1] * dscale, sp = Math.hypot(u, v);
     if (!ok || sp < 0.03 || ++p.age > p.life) { spawn(p); continue; }
     const a = map.latLngToContainerPoint([p.lat, p.lon]);
     // step in pixels: constant visual speed per knot at any zoom
